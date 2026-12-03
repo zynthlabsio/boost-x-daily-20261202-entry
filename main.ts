@@ -2,13 +2,14 @@
 //
 // Reads POSTS.json from the repository root, checks every listed address is
 // a well-formed X status URL, prints a short deterministic summary, and
-// copies POSTS.json into the output and bot directories the harness hands
-// it. Node 22, standard library only, no network access.
+// copies POSTS.json into the output directory the harness hands it (the
+// bot directory is a read-only mount and is never written to).
+// Node 22, standard library only, no network access.
 //
 // Exit 0 when POSTS.json exists, parses, and holds a list of 0-4 valid
 // post addresses. Exit 1 with a plain error message otherwise.
 
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -73,12 +74,16 @@ function checkPosts(posts: unknown): CheckedPost[] {
 }
 
 function copyPosts(): void {
+  // Copy into the output directory only. The bot directory the harness
+  // hands us (MAKEFUN_BOT_DIR) is the read-only mount of this repository:
+  // writing into it fails, so it is never a copy target.
   const outputDir = process.env.MAKEFUN_OUTPUT_DIR ?? "/output";
-  const botDir = process.env.MAKEFUN_BOT_DIR ?? "/bot";
-  for (const dir of [outputDir, botDir]) {
-    mkdirSync(dir, { recursive: true });
-    copyFileSync(POSTS_FILE, join(dir, "POSTS.json"));
-  }
+  mkdirSync(outputDir, { recursive: true });
+  const target = join(outputDir, "POSTS.json");
+  copyFileSync(POSTS_FILE, target);
+  // copyFileSync preserves the source mode; in the grader the source is
+  // mode 0444, so make the copy plainly readable/writable as 0644.
+  chmodSync(target, 0o644);
 }
 
 // Print one deterministic line per post plus a totals line, so two runs
